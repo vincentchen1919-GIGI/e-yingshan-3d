@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>璀丽天屹 · E映山 142㎡ 3D交互看房</title>
+  <style>
+    :root {
+      --bg: #eef1f5;
+      --surface: rgba(255, 255, 255, 0.90);
+      --surface-solid: #ffffff;
+      --border: rgba(15, 23, 42, 0.10);
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-text: #ffffff;
+      --chip: rgba(15, 23, 42, 0.06);
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.10);
+    }
+    html.dark {
+      --bg: #11141a;
+      --surface: rgba(24, 28, 36, 0.90);
+      --surface-solid: #181c24;
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-text: #ffffff;
+      --chip: rgba(255, 255, 255, 0.08);
+      --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+    .app { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
+
+    /* Top Bar */
+    .topbar {
+      position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; z-index: 30;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      pointer-events: none;
+    }
+    .pill {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--surface); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+      padding: 6px 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .brand-badge {
+      width: 26px; height: 26px; border-radius: 8px; background: var(--primary); color: #fff;
+      font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .brand-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+    .seg { display: flex; background: var(--chip); border-radius: 10px; padding: 2px; gap: 2px; }
+    .seg button {
+      border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600;
+      padding: 5px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+    }
+    .seg button.active { background: var(--primary); color: var(--primary-text); }
+
+    .icon-btn {
+      border: none; background: var(--chip); color: var(--text); font-size: 12px; font-weight: 600;
+      padding: 6px 10px; border-radius: 10px; cursor: pointer; white-space: nowrap;
+    }
+    .icon-btn.active { background: var(--primary); color: var(--primary-text); }
+
+    /* 3D Canvas Viewport */
+    #view-3d { position: relative; flex: 1; width: 100%; height: 100%; overflow: hidden; }
+    #gl-canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+    #gl-canvas:active { cursor: grabbing; }
+    #labels-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+
+    .room-pin {
+      position: absolute; transform: translate(-50%, -50%);
+      pointer-events: auto; user-select: none;
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 3px 9px; font-size: 11px; font-weight: 600; white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.12); cursor: pointer;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.12s ease;
+    }
+    .room-pin.selected { background: var(--primary); color: #fff; border-color: var(--primary); z-index: 20; }
+
+    /* Subtle Touch Hint */
+    .hint {
+      position: absolute; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+      transform: translateX(-50%); z-index: 15; pointer-events: none;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+      padding: 4px 12px; font-size: 11px; color: var(--muted); white-space: nowrap;
+      transition: opacity 0.5s ease;
+    }
+
+    /* Room Info Card */
+    .room-card {
+      position: absolute; left: 12px; right: 12px; max-width: 320px; margin: 0 auto;
+      bottom: calc(max(12px, env(safe-area-inset-bottom)) + 64px); z-index: 25;
+      background: var(--surface); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+      padding: 12px 14px; display: none;
+    }
+    .room-card.show { display: block; }
+    .room-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .room-card-title { font-size: 14px; font-weight: 700; }
+    .room-card-area { font-size: 12px; font-weight: 700; color: var(--primary); }
+    .room-card-desc { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+    .room-card-close {
+      border: none; background: var(--chip); color: var(--muted); width: 22px; height: 22px;
+      border-radius: 50%; cursor: pointer; font-size: 12px; line-height: 22px; text-align: center;
+    }
+
+    /* Bottom Preset Dock */
+    .dock-wrap {
+      position: absolute; left: 10px; right: 10px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 30;
+      display: flex; justify-content: center; pointer-events: none;
+    }
+    .dock {
+      pointer-events: auto;
+      display: flex; align-items: center; gap: 6px; max-width: 100%;
+      overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+      background: var(--surface); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+      padding: 6px 8px;
+    }
+    .dock::-webkit-scrollbar { display: none; }
+    .preset-btn {
+      border: none; background: var(--chip); color: var(--text);
+      font-size: 12px; font-weight: 600; padding: 7px 12px; border-radius: 10px;
+      white-space: nowrap; cursor: pointer; flex-shrink: 0;
+    }
+    .preset-btn.active { background: var(--primary); color: var(--primary-text); }
+
+    /* Collapsible Settings Sheet */
+    .drawer {
+      position: absolute; right: 10px; top: calc(max(10px, env(safe-area-inset-top)) + 54px); z-index: 35;
+      width: min(290px, calc(100vw - 20px));
+      background: var(--surface); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+      padding: 14px; display: none; flex-direction: column; gap: 12px;
+    }
+    .drawer.open { display: flex; }
+    .drawer-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+    .drawer-title { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+    .cut-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+    .cut-btn {
+      border: 1px solid var(--border); background: var(--chip); color: var(--text);
+      padding: 6px 0; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .cut-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    input[type="range"] { width: 100%; accent-color: var(--primary); }
+    .switch-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; padding: 2px 0; cursor: pointer; }
+    .switch-row input { width: 17px; height: 17px; accent-color: var(--primary); }
+
+    /* Photo Gallery View */
+    #view-photos {
+      display: none; position: absolute; inset: 0; z-index: 20;
+      background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: calc(max(10px, env(safe-area-inset-top)) + 60px) 14px calc(max(20px, env(safe-area-inset-bottom)) + 20px);
+    }
+    #view-photos.active { display: block; }
+    .gallery-grid {
+      max-width: 960px; margin: 0 auto;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px;
+    }
+    .photo-card {
+      background: var(--surface-solid); border: 1px solid var(--border); border-radius: 16px;
+      overflow: hidden; box-shadow: var(--shadow); cursor: pointer;
+    }
+    .photo-card img { width: 100%; display: block; aspect-ratio: 4/3; object-fit: cover; background: #1e293b; }
+    .photo-meta { padding: 11px 14px; }
+    .photo-title { font-size: 14px; font-weight: 700; }
+    .photo-desc { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.92);
+      display: none; align-items: center; justify-content: center; flex-direction: column; padding: 16px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 100%; max-height: 82vh; border-radius: 10px; object-fit: contain; }
+    .lightbox-cap { color: #e2e8f0; font-size: 13px; margin-top: 12px; text-align: center; }
+    .lightbox-close {
+      position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px;
+      width: 36px; height: 36px; border-radius: 50%; border: none;
+      background: rgba(255,255,255,0.18); color: #fff; font-size: 18px; cursor: pointer;
+    }
+
+    @media (max-width: 520px) {
+      .brand-sub { display: none; }
+      .brand-title { font-size: 12px; }
+      .pill { padding: 5px 8px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- Floating Top Bar -->
+  <div class="topbar">
+    <div class="pill brand">
+      <div class="brand-badge">E</div>
+      <div style="min-width:0">
+        <div class="brand-title">E映山 142㎡ · 3D看房</div>
+        <div class="brand-sub">朝东横厅 · 开放餐厨 · 真窗主卫 · 大套间</div>
+      </div>
+    </div>
+
+    <div class="pill" style="gap:5px">
+      <div class="seg">
+        <button id="tab-3d" class="active">3D漫游</button>
+        <button id="tab-photos">效果图</button>
+      </div>
+      <button id="btn-drawer" class="icon-btn">控制</button>
+    </div>
+  </div>
+
+  <!-- 3D Viewport -->
+  <div id="view-3d">
+    <canvas id="gl-canvas"></canvas>
+    <div id="labels-layer"></div>
+    <div id="hint" class="hint">单指拖动旋转 · 双指缩放/平移 · 点击房间名聚焦</div>
+
+    <!-- Room Info Floating Card -->
+    <div id="room-card" class="room-card">
+      <div class="room-card-head">
+        <div>
+          <span id="rc-name" class="room-card-title"></span>
+          <span id="rc-area" class="room-card-area" style="margin-left:8px"></span>
+        </div>
+        <button id="rc-close" class="room-card-close">✕</button>
+      </div>
+      <div id="rc-desc" class="room-card-desc"></div>
+    </div>
+
+    <!-- Bottom Camera Preset Dock -->
+    <div class="dock-wrap">
+      <div class="dock">
+        <button data-preset="se" class="preset-btn active">东南鸟瞰</button>
+        <button data-preset="top" class="preset-btn">俯视平面</button>
+        <button data-preset="living" class="preset-btn">朝东客厅</button>
+        <button data-preset="kitchen" class="preset-btn">开放餐厨</button>
+        <button data-preset="bath" class="preset-btn">双开门/主卫</button>
+        <button data-preset="closet" class="preset-btn">大衣帽间</button>
+        <button data-preset="master" class="preset-btn">南向主卧</button>
+        <button data-preset="foyer" class="preset-btn">玄关客卧</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Drawer -->
+  <div id="drawer" class="drawer">
+    <div>
+      <div class="drawer-row">
+        <span class="drawer-title" style="margin:0">墙体剖切高度</span>
+        <span id="cut-val" style="font-size:12px;font-weight:700;color:var(--primary)">1.70 m</span>
+      </div>
+      <input id="cut-slider" type="range" min="0.35" max="2.95" step="0.05" value="1.70" style="margin-top:6px" />
+      <div class="cut-btns">
+        <button data-cut="2.95" class="cut-btn">全高</button>
+        <button data-cut="1.70" class="cut-btn active">半剖</button>
+        <button data-cut="0.35" class="cut-btn">平面</button>
+      </div>
+    </div>
+    <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px">
+      <label class="switch-row"><span>家具与厨卫软装</span><input id="tog-furn" type="checkbox" checked /></label>
+      <label class="switch-row"><span>门窗与长虹玻璃</span><input id="tog-open" type="checkbox" checked /></label>
+      <label class="switch-row"><span>房间名称标注</span><input id="tog-labels" type="checkbox" checked /></label>
+      <label class="switch-row"><span>CAD 轴网地格</span><input id="tog-grid" type="checkbox" checked /></label>
+      <label class="switch-row"><span>素模白模风格</span><input id="tog-clay" type="checkbox" /></label>
+      <label class="switch-row"><span>自动缓慢旋转</span><input id="tog-spin" type="checkbox" /></label>
+      <label class="switch-row"><span>深色夜间模式</span><input id="tog-dark" type="checkbox" /></label>
+    </div>
+  </div>
+
+  <!-- Rendered HD Photo Gallery -->
+  <div id="view-photos">
+    <div class="gallery-grid">
+      <div class="photo-card" data-src="photos/Stage1_Top_Plan.jpg" data-cap="全屋最新俯视彩平图：朝东客厅、开放餐厨岛台、分体玄关换鞋椅、东翼大套间、真窗主卫与长虹移门">
+        <img src="photos/Stage1_Top_Plan.jpg" alt="全屋俯视彩平图" loading="lazy" />
+        <div class="photo-meta">
+          <div class="photo-title">1. 全屋最新俯视彩平图</div>
+          <div class="photo-desc">整体布局一览：朝东大横厅、东西向岛台、洗烘叠放客卫、1.3m大过道与真窗主卫</div>
+        </div>
+      </div>
+      <div class="photo-card" data-src="photos/Living_Hall_East.jpg" data-cap="朝东客厅视角：主卧剪力墙做胡桃木电视背景墙+悬浮电视柜，沙发居中朝东，视距约3.2m">
+        <img src="photos/Living_Hall_East.jpg" alt="朝东客厅视角" loading="lazy" />
+        <div class="photo-meta">
+          <div class="photo-title">2. 朝东客厅与电视背景墙</div>
+          <div class="photo-desc">电视移至东侧主卧墙，沙发面朝东居中无茶几，开阔通透</div>
+        </div>
+      </div>
+      <div class="photo-card" data-src="photos/Master_Entry_Screen.jpg" data-cap="27轴双开门看向主卫吊轨长虹玻璃移门：透光不透形，化解门对窗/门对卫，入口1.3m零遮挡">
+        <img src="photos/Master_Entry_Screen.jpg" alt="双开门与长虹玻璃移门" loading="lazy" />
+        <div class="photo-meta">
+          <div class="photo-title">3. 东翼双开门 &amp; 主卫长虹玻璃移门</div>
+          <div class="photo-desc">去掉挡路屏风，吊轨长虹玻璃移门透光柔化视线，入口 1.3m 畅通无阻</div>
+        </div>
+      </div>
+      <div class="photo-card" data-src="photos/Master_Vanity_View.jpg" data-cap="主卫内部走廊：南排胡桃木单台盆+悬空梳妆台+大镜子，北排实墙马桶间与淋浴间，正对东向原始真窗C0716">
+        <img src="photos/Master_Vanity_View.jpg" alt="主卫真窗过道视角" loading="lazy" />
+        <div class="photo-meta">
+          <div class="photo-title">4. 主卫过道直面原始真窗 C0716</div>
+          <div class="photo-desc">洗手台与马桶淋浴南北对调，自然天光顺着过道洒满大镜面</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Lightbox -->
+  <div id="lightbox" class="lightbox">
+    <button id="lb-close" class="lightbox-close">✕</button>
+    <img id="lb-img" src="" alt="" />
+    <div id="lb-cap" class="lightbox-cap"></div>
+  </div>
+</div>
+
+<script>
+const SCENE = {"guest_entry_reference":{"drawing":"十四层平面图，右下 C 户型","axis":24,"black_wall_y_mm_scaled":[1450,3670],"proposed_east_opening_status":"指定非黑墙段按图量200mm开东门；原北门封平"},"materials":{"vanity_walnut":[0.44,0.31,0.225,1,0.44,0],"brass":[0.67,0.53,0.32,1,0.34,0.81],"mirror":[0.93,0.94,0.95,1,0.04,1],"satin_glass":[0.84,0.9,0.88,0.55,0.36,0],"wall_ext":[0.93,0.92,0.89,1.0,0.85,0.0],"wall_int":[0.96,0.95,0.93,1.0,0.88,0.0],"wall_top":[0.28,0.32,0.38,1.0,0.7,0.0],"slab_base":[0.22,0.24,0.28,1.0,0.85,0.0],"floor_wood":[0.77,0.64,0.49,1.0,0.52,0.0],"floor_tile":[0.88,0.87,0.84,1.0,0.32,0.0],"floor_wet":[0.76,0.8,0.82,1.0,0.38,0.0],"floor_equip":[0.58,0.6,0.62,1.0,0.85,0.0],"bay_stone":[0.9,0.88,0.84,1.0,0.28,0.0],"bay_mint":[0.58,0.92,0.78,1.0,0.45,0.0],"frame_dark":[0.16,0.18,0.21,1.0,0.38,0.6],"glass":[0.56,0.79,0.92,0.32,0.08,0.1],"door_entry":[0.32,0.23,0.17,1.0,0.42,0.15],"door_wood":[0.76,0.62,0.46,1.0,0.48,0.0],"furn_wood":[0.58,0.42,0.29,1.0,0.5,0.0],"furn_white":[0.95,0.94,0.92,1.0,0.42,0.0],"furn_fabric":[0.8,0.78,0.74,1.0,0.9,0.0],"furn_accent":[0.32,0.46,0.56,1.0,0.85,0.0],"furn_bed":[0.94,0.93,0.9,1.0,0.85,0.0],"rug":[0.83,0.8,0.76,1.0,0.95,0.0],"tv_panel":[0.46,0.36,0.27,1.0,0.55,0.0],"ceramic":[0.98,0.98,0.99,1.0,0.16,0.0],"metal_chrome":[0.76,0.78,0.81,1.0,0.22,0.85],"counter_dark":[0.24,0.26,0.29,1.0,0.32,0.12],"lamp_glow":[0.98,0.91,0.72,1.0,0.3,0.0],"plant_green":[0.28,0.5,0.32,1.0,0.8,0.0]},"boxes":[{"cat":"slab","mat":"slab_base","b":[-0.1,-0.15,3.6,13.0,-0.015,10.3]},{"cat":"slab","mat":"slab_base","b":[2.6,-0.15,-0.1,13.0,-0.015,3.7]},{"cat":"slab","mat":"slab_base","b":[12.9,-0.15,3.3,13.6,-0.015,5.2]},{"cat":"slab","mat":"floor_equip","b":[2.7,-0.15,-1.55,5.35,-0.02,0.0]},{"cat":"floor","mat":"floor_tile","b":[0.1,-0.015,3.75,3.1,0.0,5.1]},{"cat":"floor","mat":"floor_tile","b":[3.1,-0.015,3.7,9.2,0.0,10.1]},{"cat":"floor","mat":"floor_tile","b":[9.2,-0.015,3.7,9.4,0.0,5.1]},{"cat":"floor","mat":"floor_wood","b":[0.1,-0.015,5.15,3.05,0.0,9.3]},{"cat":"floor","mat":"floor_wood","b":[9.4,-0.015,0.1,12.8,0.0,2.45]},{"cat":"floor","mat":"floor_wood","b":[9.4,-0.015,5.1,12.8,0.0,10.1]},{"cat":"floor","mat":"floor_wood","b":[9.4,-0.015,2.45,10.6,0,5.1]},{"cat":"floor","mat":"floor_tile","b":[2.8,-0.015,0.1,7.55,0.0,3.7]},{"cat":"floor","mat":"floor_tile","b":[2.8,-0.015,3.7,3.1,0.0,3.75]},{"cat":"floor","mat":"floor_wet","b":[7.6,-0.015,0.1,9.2,-0.008,3.7]},{"cat":"floor","mat":"floor_wet","b":[10.6,-0.015,2.45,12.8,0.0,5.1]},{"cat":"floor","mat":"floor_wet","b":[12.8,-0.015,3.8,13.4,0,5.0]},{"cat":"bay","mat":"wall_int","b":[0.1,0.0,9.3,3.05,0.42,10.1]},{"cat":"bay_top","mat":"bay_stone","b":[0.1,0.42,9.28,3.05,0.45,10.1]},{"cat":"bay","mat":"wall_int","b":[4.8,0.0,0.1,7.55,0.55,0.8]},{"cat":"bay_top","mat":"bay_stone","b":[4.8,0.55,0.1,7.55,0.58,0.82]},{"cat":"wall","mat":"wall_ext","b":[0.0,0.0,10.1,0.7,2.95,10.3]},{"cat":"wall","mat":"wall_ext","b":[0.7,0.0,10.1,2.6,0.45,10.3]},{"cat":"wall","mat":"wall_ext","b":[0.7,2.85,10.1,2.6,2.95,10.3]},{"cat":"window","mat":"frame_dark","b":[0.7,0.45,10.165,2.6,0.5,10.235]},{"cat":"window","mat":"frame_dark","b":[0.7,2.8,10.165,2.6,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[0.7,0.45,10.165,0.75,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[2.55,0.45,10.165,2.6,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[1.63,0.45,10.165,1.67,2.85,10.235]},{"cat":"glass","mat":"glass","b":[0.75,0.5,10.188,2.55,2.8,10.212]},{"cat":"wall","mat":"wall_ext","b":[2.6,0.0,10.1,3.65,2.95,10.3]},{"cat":"wall","mat":"wall_ext","b":[3.65,0.0,10.1,8.75,0.12,10.3]},{"cat":"wall","mat":"wall_ext","b":[3.65,2.85,10.1,8.75,2.95,10.3]},{"cat":"window","mat":"frame_dark","b":[3.65,0.12,10.165,8.75,0.17,10.235]},{"cat":"window","mat":"frame_dark","b":[3.65,2.8,10.165,8.75,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[3.65,0.12,10.165,3.7,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[8.7,0.12,10.165,8.75,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[4.65,0.12,10.165,4.69,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[5.67,0.12,10.165,5.71,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[6.69,0.12,10.165,6.73,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[7.71,0.12,10.165,7.75,2.85,10.235]},{"cat":"glass","mat":"glass","b":[3.7,0.17,10.188,8.7,2.8,10.212]},{"cat":"wall","mat":"wall_ext","b":[8.75,0.0,10.1,9.9,2.95,10.3]},{"cat":"wall","mat":"wall_ext","b":[9.9,0.0,10.1,12.82,0.45,10.3]},{"cat":"wall","mat":"wall_ext","b":[9.9,2.85,10.1,12.82,2.95,10.3]},{"cat":"window","mat":"frame_dark","b":[9.9,0.45,10.165,12.82,0.5,10.235]},{"cat":"window","mat":"frame_dark","b":[9.9,2.8,10.165,12.82,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[9.9,0.45,10.165,9.95,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[12.77,0.45,10.165,12.82,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[10.8533,0.45,10.165,10.8933,2.85,10.235]},{"cat":"window","mat":"frame_dark","b":[11.8267,0.45,10.165,11.8667,2.85,10.235]},{"cat":"glass","mat":"glass","b":[9.95,0.5,10.188,12.77,2.8,10.212]},{"cat":"wall","mat":"wall_ext","b":[12.82,0.0,10.1,12.9,2.95,10.3]},{"cat":"window","mat":"metal_chrome","b":[3.65,1.115,10.03,8.75,1.15,10.07]},{"cat":"window","mat":"metal_chrome","b":[3.7,0.12,10.036,3.724,1.15,10.062]},{"cat":"window","mat":"metal_chrome","b":[4.32,0.12,10.036,4.344,1.15,10.062]},{"cat":"window","mat":"metal_chrome","b":[4.94,0.12,10.036,4.964,1.15,10.062]},{"cat":"window","mat":"metal_chrome","b":[5.56,0.12,10.036,5.584,1.15,10.062]},{"cat":"window","mat":"metal_chrome","b":[6.18,0.12,10.036,6.204,1.15,10.062]},{"cat":"window","mat":"metal_chrome","b":[6.8,0.12,10.036,6.824,1.15,10.062]},{"cat":"window","mat":"metal_chrome","b":[7.42,0.12,10.036,7.444,1.15,10.062]},{"cat":"window","mat":"metal_chrome","b":[8.04,0.12,10.036,8.064,1.15,10.062]},{"cat":"window","mat":"metal_chrome","b":[8.66,0.12,10.036,8.684,1.15,10.062]},{"cat":"wall","mat":"wall_ext","b":[-0.1,0.0,3.6,0.1,2.95,10.2]},{"cat":"wall","mat":"wall_ext","b":[0.0,0.0,3.6,0.45,2.95,3.8]},{"cat":"wall","mat":"wall_ext","b":[0.45,2.2,3.6,1.55,2.95,3.8]},{"cat":"door","mat":"door_entry","b":[0.45,0.0,3.59,0.492,2.2,3.81]},{"cat":"door","mat":"door_entry","b":[1.508,0.0,3.59,1.55,2.2,3.81]},{"cat":"door","mat":"door_entry","b":[0.45,2.158,3.59,1.55,2.2,3.81]},{"cat":"door","mat":"door_entry","b":[0.492,0.01,3.67,1.508,2.158,3.73]},{"cat":"door","mat":"metal_chrome","b":[1.41,0.98,3.652,1.465,1.03,3.748]},{"cat":"wall","mat":"wall_ext","b":[1.55,0.0,3.6,2.8,2.95,3.8]},{"cat":"wall","mat":"wall_ext","b":[2.6,0.0,0.0,2.8,2.95,3.7]},{"cat":"wall","mat":"wall_ext","b":[2.7,0.0,-0.1,3.55,2.95,0.1]},{"cat":"wall","mat":"wall_ext","b":[3.55,0.0,-0.1,4.45,0.9,0.1]},{"cat":"wall","mat":"wall_ext","b":[3.55,2.5,-0.1,4.45,2.95,0.1]},{"cat":"window","mat":"frame_dark","b":[3.55,0.9,-0.035,4.45,0.95,0.035]},{"cat":"window","mat":"frame_dark","b":[3.55,2.45,-0.035,4.45,2.5,0.035]},{"cat":"window","mat":"frame_dark","b":[3.55,0.9,-0.035,3.6,2.5,0.035]},{"cat":"window","mat":"frame_dark","b":[4.4,0.9,-0.035,4.45,2.5,0.035]},{"cat":"glass","mat":"glass","b":[3.6,0.95,-0.012,4.4,2.45,0.012]},{"cat":"wall","mat":"wall_ext","b":[4.45,0.0,-0.1,5.4,2.95,0.1]},{"cat":"wall","mat":"wall_ext","b":[5.4,0.0,-0.1,6.8,0.58,0.1]},{"cat":"wall","mat":"wall_ext","b":[5.4,2.5,-0.1,6.8,2.95,0.1]},{"cat":"window","mat":"frame_dark","b":[5.4,0.58,-0.035,6.8,0.63,0.035]},{"cat":"window","mat":"frame_dark","b":[5.4,2.45,-0.035,6.8,2.5,0.035]},{"cat":"window","mat":"frame_dark","b":[5.4,0.58,-0.035,5.45,2.5,0.035]},{"cat":"window","mat":"frame_dark","b":[6.75,0.58,-0.035,6.8,2.5,0.035]},{"cat":"glass","mat":"glass","b":[5.45,0.63,-0.012,6.75,2.45,0.012]},{"cat":"wall","mat":"wall_ext","b":[6.8,0.0,-0.1,8.1,2.95,0.1]},{"cat":"wall","mat":"wall_ext","b":[8.1,0.0,-0.1,8.8,0.9,0.1]},{"cat":"wall","mat":"wall_ext","b":[8.1,2.5,-0.1,8.8,2.95,0.1]},{"cat":"window","mat":"frame_dark","b":[8.1,0.9,-0.035,8.8,0.95,0.035]},{"cat":"window","mat":"frame_dark","b":[8.1,2.45,-0.035,8.8,2.5,0.035]},{"cat":"window","mat":"frame_dark","b":[8.1,0.9,-0.035,8.15,2.5,0.035]},{"cat":"window","mat":"frame_dark","b":[8.75,0.9,-0.035,8.8,2.5,0.035]},{"cat":"glass","mat":"glass","b":[8.15,0.95,-0.012,8.75,2.45,0.012]},{"cat":"wall","mat":"wall_ext","b":[8.8,0.0,-0.1,10.05,2.95,0.1]},{"cat":"wall","mat":"wall_ext","b":[10.05,0.0,-0.1,12.15,0.58,0.1]},{"cat":"wall","mat":"wall_ext","b":[10.05,2.5,-0.1,12.15,2.95,0.1]},{"cat":"window","mat":"frame_dark","b":[10.05,0.58,-0.035,12.15,0.63,0.035]},{"cat":"window","mat":"frame_dark","b":[10.05,2.45,-0.035,12.15,2.5,0.035]},{"cat":"window","mat":"frame_dark","b":[10.05,0.58,-0.035,10.1,2.5,0.035]},{"cat":"window","mat":"frame_dark","b":[12.1,0.58,-0.035,12.15,2.5,0.035]},{"cat":"window","mat":"frame_dark","b":[11.08,0.58,-0.035,11.12,2.5,0.035]},{"cat":"glass","mat":"glass","b":[10.1,0.63,-0.012,12.1,2.45,0.012]},{"cat":"wall","mat":"wall_ext","b":[12.15,0.0,-0.1,12.9,2.95,0.1]},{"cat":"wall","mat":"wall_ext","b":[12.8,0.0,10.12,13.0,2.95,10.2]},{"cat":"wall","mat":"wall_ext","b":[12.8,0.0,9.25,13.0,0.45,10.12]},{"cat":"wall","mat":"wall_ext","b":[12.8,2.85,9.25,13.0,2.95,10.12]},{"cat":"window","mat":"frame_dark","b":[12.865,0.45,9.25,12.935,0.5,10.12]},{"cat":"window","mat":"frame_dark","b":[12.865,2.8,9.25,12.935,2.85,10.12]},{"cat":"window","mat":"frame_dark","b":[12.865,0.5,10.07,12.935,2.8,10.12]},{"cat":"window","mat":"frame_dark","b":[12.865,0.5,9.25,12.935,2.8,9.3]},{"cat":"glass","mat":"glass","b":[12.888,0.5,9.3,12.912,2.8,10.07]},{"cat":"wall","mat":"wall_ext","b":[12.8,0.0,5.1,13.0,2.95,9.25]},{"cat":"wall","mat":"wall_ext","b":[12.9,0.0,5.0,13.5,2.95,5.2]},{"cat":"wall","mat":"wall_ext","b":[12.9,0.0,3.3,13.5,2.95,3.5]},{"cat":"wall","mat":"wall_ext","b":[13.4,0.0,4.6,13.6,2.95,5.1]},{"cat":"wall","mat":"wall_ext","b":[13.4,0.0,3.9,13.6,0.9,4.6]},{"cat":"wall","mat":"wall_ext","b":[13.4,2.5,3.9,13.6,2.95,4.6]},{"cat":"window","mat":"frame_dark","b":[13.465,0.9,3.9,13.535,0.95,4.6]},{"cat":"window","mat":"frame_dark","b":[13.465,2.45,3.9,13.535,2.5,4.6]},{"cat":"window","mat":"frame_dark","b":[13.465,0.95,4.55,13.535,2.45,4.6]},{"cat":"window","mat":"frame_dark","b":[13.465,0.95,3.9,13.535,2.45,3.95]},{"cat":"glass","mat":"glass","b":[13.488,0.95,3.95,13.512,2.45,4.55]},{"cat":"wall","mat":"wall_ext","b":[13.4,0.0,3.4,13.6,2.95,3.9]},{"cat":"wall","mat":"wall_ext","b":[12.8,0.0,0.0,13.0,2.95,3.4]},{"cat":"wall","mat":"wall_ext","b":[2.7,0.0,-1.55,5.35,1.1,-1.45]},{"cat":"window","mat":"frame_dark","b":[5.25,0.0,-1.55,5.35,1.1,0.0]},{"cat":"wall","mat":"wall_ext","b":[2.7,0.0,-1.55,2.8,1.1,0.0]},{"cat":"wall","mat":"wall_int","b":[3.0,0.0,8.75,3.2,2.95,10.1]},{"cat":"wall","mat":"wall_ext","b":[3.0,0.0,6.53,3.2,2.95,8.75]},{"cat":"wall","mat":"wall_int","b":[3.0,0.0,6.15,3.2,2.95,6.53]},{"cat":"wall","mat":"wall_int","b":[3.0,2.2,5.25,3.2,2.95,6.15]},{"cat":"wall","mat":"wall_int","b":[3.0,0.0,5.1,3.2,2.95,5.25]},{"cat":"wall","mat":"wall_int","b":[0.1,0.0,5.05,3.0,2.95,5.15]},{"cat":"furniture","mat":"wall_int","b":[3.2,0,6.15,3.22,2.95,9.0],"name":"South field"},{"cat":"furniture","mat":"wall_int","b":[3.2,0,5.15,3.22,2.95,5.25],"name":"North field"},{"cat":"furniture","mat":"wall_int","b":[3.2,2.2,5.25,3.22,2.95,6.15],"name":"Concealed door overpanel"},{"cat":"door","mat":"wall_int","b":[3.18,0.008,5.253,3.22,2.197,6.147],"name":"Flush guest bedroom door","pivot_xz":[3.22,5.253],"yaw_deg":0},{"cat":"wall","mat":"wall_ext","b":[9.2,0.0,5.1,9.4,2.95,10.1]},{"cat":"wall","mat":"wall_ext","b":[9.2,0.0,0.0,9.4,2.95,3.7]},{"cat":"wall","mat":"wall_int","b":[7.55,0.0,0.1,7.65,2.95,3.7]},{"cat":"furniture","mat":"furn_white","b":[0.1,0.0,4.64,1.15,2.4,5.05],"name":"Foyer cabinet west"},{"cat":"furniture","mat":"furn_wood","b":[0.16,0.9,4.625,1.09,1.45,4.64],"name":"Foyer niche west"},{"cat":"furniture","mat":"furn_white","b":[1.95,0.0,4.64,3.0,2.4,5.05],"name":"Foyer cabinet east"},{"cat":"furniture","mat":"furn_wood","b":[2.01,0.9,4.625,2.94,1.45,4.64],"name":"Foyer niche east"},{"cat":"furniture","mat":"furn_wood","b":[1.3,0.0,4.915,1.345,0.38,4.96],"name":"Foyer chair leg"},{"cat":"furniture","mat":"furn_wood","b":[1.3,0.0,4.52,1.345,0.38,4.565],"name":"Foyer chair leg"},{"cat":"furniture","mat":"furn_wood","b":[1.755,0.0,4.915,1.8,0.38,4.96],"name":"Foyer chair leg"},{"cat":"furniture","mat":"furn_wood","b":[1.755,0.0,4.52,1.8,0.38,4.565],"name":"Foyer chair leg"},{"cat":"furniture","mat":"furn_wood","b":[1.28,0.38,4.5,1.82,0.42,4.98],"name":"Foyer chair frame"},{"cat":"furniture","mat":"furn_fabric","b":[1.295,0.42,4.51,1.805,0.48,4.94],"name":"Foyer chair seat"},{"cat":"furniture","mat":"furn_wood","b":[1.28,0.42,4.955,1.82,0.86,5.015],"name":"Foyer chair back"},{"cat":"furniture","mat":"furn_fabric","b":[1.31,0.5,4.91,1.79,0.83,4.955],"name":"Foyer chair back pad"},{"cat":"furniture","mat":"furn_wood","b":[1.28,0.42,4.54,1.33,0.64,4.96],"name":"Foyer chair arm west"},{"cat":"furniture","mat":"furn_wood","b":[1.77,0.42,4.54,1.82,0.64,4.96],"name":"Foyer chair arm east"},{"cat":"furniture","mat":"furn_white","b":[0.1,0.0,5.15,2.08,2.95,5.74]},{"cat":"furniture","mat":"furn_white","b":[2.08,0,5.15,3.0,2.2,5.24],"name":"Entry bay shallow cabinet"},{"cat":"furniture","mat":"furn_white","b":[2.08,2.2,5.15,3.0,2.95,5.74],"name":"Entry bay overhead cabinet"},{"cat":"floor","mat":"floor_wood","b":[3.05,-0.015,5.25,3.1,0,6.15]},{"cat":"furniture","mat":"rug","b":[0.25,0.0,6.1,2.5,0.012,8.65]},{"cat":"furniture","mat":"furn_fabric","b":[0.12,0.0,6.5,0.22,1.08,8.3]},{"cat":"furniture","mat":"furn_wood","b":[0.22,0.0,6.53,2.18,0.3,8.27]},{"cat":"furniture","mat":"furn_bed","b":[0.24,0.3,6.57,2.14,0.54,8.23]},{"cat":"furniture","mat":"furn_accent","b":[0.82,0.54,6.57,2.14,0.59,8.23]},{"cat":"furniture","mat":"furn_fabric","b":[0.27,0.54,7.48,0.6,0.66,8.1]},{"cat":"furniture","mat":"furn_fabric","b":[0.27,0.54,6.7,0.6,0.66,7.32]},{"cat":"furniture","mat":"furn_wood","b":[0.13,0.0,8.38,0.55,0.48,8.82]},{"cat":"furniture","mat":"metal_chrome","b":[0.275,0.48,8.535,0.405,0.52,8.665]},{"cat":"furniture","mat":"metal_chrome","b":[0.324,0.52,8.584,0.356,0.7,8.616]},{"cat":"furniture","mat":"lamp_glow","b":[0.235,0.68,8.495,0.445,0.86,8.705]},{"cat":"furniture","mat":"furn_wood","b":[0.13,0.0,5.98,0.55,0.48,6.42]},{"cat":"furniture","mat":"metal_chrome","b":[0.275,0.48,6.135,0.405,0.52,6.265]},{"cat":"furniture","mat":"metal_chrome","b":[0.324,0.52,6.184,0.356,0.7,6.216]},{"cat":"furniture","mat":"lamp_glow","b":[0.235,0.68,6.095,0.445,0.86,6.305]},{"cat":"furniture","mat":"rug","b":[5.05,0.0,5.9,7.7,0.012,8.8]},{"cat":"furniture","mat":"furn_fabric","b":[5.0,0.0,6.05,5.93,0.42,8.8]},{"cat":"furniture","mat":"furn_fabric","b":[5.0,0.42,6.05,5.23,0.82,8.8]},{"cat":"furniture","mat":"furn_fabric","b":[5.93,0.0,7.9,6.7,0.42,8.8]},{"cat":"furniture","mat":"furn_fabric","b":[5.23,0.42,6.05,5.93,0.66,6.25]},{"cat":"furniture","mat":"furn_fabric","b":[5.23,0.42,8.62,6.7,0.66,8.8]},{"cat":"furniture","mat":"furn_accent","b":[5.25,0.42,7.2,5.41,0.72,7.65]},{"cat":"furniture","mat":"furn_accent","b":[5.25,0.42,6.35,5.41,0.72,6.8]},{"cat":"furniture","mat":"tv_panel","b":[9.18,0.0,5.25,9.2,2.95,9.1],"name":"East TV feature wall"},{"cat":"furniture","mat":"counter_dark","b":[9.13,0.94,6.7,9.18,1.78,8.15],"name":"East TV screen"},{"cat":"furniture","mat":"furn_wood","b":[8.86,0.18,6.785,9.18,0.46,8.065],"name":"Floating media console"},{"cat":"furniture","mat":"furn_white","b":[3.42,0.0,9.35,3.85,0.48,9.78]},{"cat":"furniture","mat":"plant_green","b":[3.48,0.48,9.41,3.79,1.55,9.72]},{"cat":"furniture","mat":"furn_wood","b":[2.8,0,0.11,3.4,0.855,3.7],"name":"West kitchen base"},{"cat":"furniture","mat":"bay_stone","b":[2.8,0.855,0.11,3.43,0.895,3.7],"name":"West worktop"},{"cat":"furniture","mat":"furn_wood","b":[3.4,0,0.825,7.548,0.855,1.33],"name":"North kitchen base"},{"cat":"furniture","mat":"bay_stone","b":[3.43,0.855,0.82,7.548,0.895,1.36],"name":"North worktop"},{"cat":"furniture","mat":"bay_stone","b":[3.43,0.855,0.11,4.795,0.895,0.82],"name":"North window ledge extension"},{"cat":"furniture","mat":"door_wood","b":[3.403,0.09,1.33,3.986,0.838,1.35],"name":"North base front"},{"cat":"furniture","mat":"door_wood","b":[3.993,0.09,1.33,4.576,0.838,1.35],"name":"North base front"},{"cat":"furniture","mat":"door_wood","b":[4.583,0.09,1.33,5.166,0.838,1.35],"name":"North base front"},{"cat":"furniture","mat":"door_wood","b":[5.173,0.09,1.33,5.756,0.838,1.35],"name":"North base front"},{"cat":"furniture","mat":"door_wood","b":[5.763,0.09,1.33,6.346,0.838,1.35],"name":"North base front"},{"cat":"furniture","mat":"door_wood","b":[6.353,0.09,1.33,6.936,0.838,1.35],"name":"North base front"},{"cat":"furniture","mat":"door_wood","b":[6.943,0.09,1.33,7.526,0.838,1.35],"name":"North base front"},{"cat":"furniture","mat":"door_wood","b":[7.533,0.09,1.33,7.547,0.838,1.35],"name":"North base front"},{"cat":"furniture","mat":"furn_white","b":[2.802,2.54,0.11,3.372,2.93,0.51],"name":"North overhead bridge"},{"cat":"furniture","mat":"furn_white","b":[3.377,2.54,0.11,3.947,2.93,0.51],"name":"North overhead bridge"},{"cat":"furniture","mat":"furn_white","b":[3.952,2.54,0.11,4.522,2.93,0.51],"name":"North overhead bridge"},{"cat":"furniture","mat":"furn_white","b":[4.527,2.54,0.11,5.097,2.93,0.51],"name":"North overhead bridge"},{"cat":"furniture","mat":"furn_white","b":[5.102,2.54,0.11,5.672,2.93,0.51],"name":"North overhead bridge"},{"cat":"furniture","mat":"furn_white","b":[5.677,2.54,0.11,6.247,2.93,0.51],"name":"North overhead bridge"},{"cat":"furniture","mat":"furn_white","b":[6.252,2.54,0.11,6.822,2.93,0.51],"name":"North overhead bridge"},{"cat":"furniture","mat":"furn_white","b":[6.827,2.54,0.11,7.397,2.93,0.51],"name":"North overhead bridge"},{"cat":"furniture","mat":"furn_white","b":[7.402,2.54,0.11,7.548,2.93,0.51],"name":"North overhead bridge"},{"cat":"furniture","mat":"door_wood","b":[2.8,1.48,3.18,3.16,2.53,3.698],"name":"West upper cabinet"},{"cat":"furniture","mat":"door_wood","b":[2.8,1.48,2.655,3.16,2.53,3.173],"name":"West upper cabinet"},{"cat":"furniture","mat":"door_wood","b":[2.8,1.48,2.13,3.16,2.53,2.648],"name":"West upper cabinet"},{"cat":"furniture","mat":"door_wood","b":[2.8,1.48,1.605,3.16,2.53,2.123],"name":"West upper cabinet"},{"cat":"furniture","mat":"door_wood","b":[2.8,1.48,1.08,3.16,2.53,1.598],"name":"West upper cabinet"},{"cat":"furniture","mat":"door_wood","b":[2.8,1.48,0.555,3.16,2.53,1.073],"name":"West upper cabinet"},{"cat":"furniture","mat":"door_wood","b":[2.8,1.48,0.03,3.16,2.53,0.548],"name":"West upper cabinet"},{"cat":"furniture","mat":"metal_chrome","b":[3.4,0.17,2.47,3.415,0.77,3.05],"name":"Oven fascia"},{"cat":"furniture","mat":"counter_dark","b":[3.415,0.21,2.5,3.422,0.675,3.027],"name":"Oven dark glass"},{"cat":"furniture","mat":"metal_chrome","b":[3.422,0.63,2.534,3.447,0.652,2.998],"name":"Oven pull"},{"cat":"furniture","mat":"frame_dark","b":[3.415,0.698,2.968,3.423,0.735,3.005],"name":"Oven control"},{"cat":"furniture","mat":"frame_dark","b":[3.415,0.698,2.9,3.423,0.735,2.937],"name":"Oven control"},{"cat":"furniture","mat":"metal_chrome","b":[3.16,1.54,2.46,3.175,1.91,3.04],"name":"Microwave fascia"},{"cat":"furniture","mat":"counter_dark","b":[3.175,1.58,2.49,3.182,1.815,3.017],"name":"Microwave dark glass"},{"cat":"furniture","mat":"metal_chrome","b":[3.182,1.77,2.524,3.207,1.792,2.988],"name":"Microwave pull"},{"cat":"furniture","mat":"frame_dark","b":[3.175,1.838,2.958,3.183,1.875,2.995],"name":"Microwave control"},{"cat":"furniture","mat":"frame_dark","b":[3.175,1.838,2.89,3.183,1.875,2.927],"name":"Microwave control"},{"cat":"furniture","mat":"counter_dark","b":[2.85,0.895,1.71,3.35,0.91,2.3],"name":"Induction hob"},{"cat":"furniture","mat":"metal_chrome","b":[3.8,0.895,0.9,4.56,0.906,1.3],"name":"Kitchen sink rim"},{"cat":"furniture","mat":"counter_dark","b":[3.83,0.906,0.93,4.53,0.91,1.27],"name":"Sink well"},{"cat":"furniture","mat":"metal_chrome","b":[4.16,0.895,0.86,4.188,1.2,0.89],"name":"Kitchen faucet"},{"cat":"furniture","mat":"metal_chrome","b":[4.16,1.2,0.86,4.188,1.226,1.07],"name":"Kitchen faucet spout"},{"cat":"furniture","mat":"frame_dark","b":[6.91,0,1.39,7.55,1.9,2.29],"name":"Refrigerator body"},{"cat":"furniture","mat":"metal_chrome","b":[6.85,0.025,1.843,6.91,1.89,2.29],"name":"Refrigerator door"},{"cat":"furniture","mat":"metal_chrome","b":[6.85,0.025,1.39,6.91,1.89,1.837],"name":"Refrigerator door"},{"cat":"furniture","mat":"frame_dark","b":[6.815,0.69,1.882,6.85,1.47,1.9],"name":"Refrigerator handle"},{"cat":"furniture","mat":"frame_dark","b":[6.815,0.69,1.777,6.85,1.47,1.795],"name":"Refrigerator handle"},{"cat":"furniture","mat":"frame_dark","b":[4.45,0,2.38,6.22,0.09,3.02],"name":"Island plinth"},{"cat":"furniture","mat":"furn_wood","b":[4.38,0.09,2.32,6.28,0.86,3.1],"name":"Island cabinet"},{"cat":"furniture","mat":"bay_stone","b":[4.35,0.86,2.27,6.3,0.91,3.15],"name":"East-west island top"},{"cat":"furniture","mat":"counter_dark","b":[4.605,0.0,3.325,4.875,0.03,3.595]},{"cat":"furniture","mat":"counter_dark","b":[4.712,0.03,3.432,4.768,0.55,3.488]},{"cat":"furniture","mat":"metal_chrome","b":[4.623,0.22,3.442,4.857,0.24,3.478]},{"cat":"furniture","mat":"furn_fabric","b":[4.56,0.55,3.307,4.92,0.62,3.613]},{"cat":"furniture","mat":"furn_fabric","b":[4.587,0.55,3.613,4.893,0.62,3.64]},{"cat":"furniture","mat":"furn_fabric","b":[4.587,0.55,3.28,4.893,0.62,3.307]},{"cat":"furniture","mat":"counter_dark","b":[5.765,0.0,3.325,6.035,0.03,3.595]},{"cat":"furniture","mat":"counter_dark","b":[5.872,0.03,3.432,5.928,0.55,3.488]},{"cat":"furniture","mat":"metal_chrome","b":[5.783,0.22,3.442,6.017,0.24,3.478]},{"cat":"furniture","mat":"furn_fabric","b":[5.72,0.55,3.307,6.08,0.62,3.613]},{"cat":"furniture","mat":"furn_fabric","b":[5.747,0.55,3.613,6.053,0.62,3.64]},{"cat":"furniture","mat":"furn_fabric","b":[5.747,0.55,3.28,6.053,0.62,3.307]},{"cat":"furniture","mat":"furn_wood","b":[7.65,0.26,2.93,8.09,0.78,3.69],"name":"Guest vanity"},{"cat":"furniture","mat":"bay_stone","b":[7.65,0.78,2.92,8.11,0.83,3.7],"name":"Guest vanity stone"},{"cat":"furniture","mat":"ceramic","b":[7.7,0.83,3.1,8.03,0.91,3.59],"name":"Guest basin"},{"cat":"furniture","mat":"metal_chrome","b":[7.715,0.83,3.035,7.74,1.03,3.06],"name":"Guest tap"},{"cat":"furniture","mat":"mirror","b":[7.65,1.1,2.935,7.77,1.91,3.685],"name":"Guest mirror cabinet"},{"cat":"furniture","mat":"frame_dark","b":[7.65,-0.008,2.26,8.28,0.042,2.91],"name":"Laundry base"},{"cat":"furniture","mat":"furn_white","b":[7.65,0.042,2.26,8.27,0.892,2.91],"name":"Washer body"},{"cat":"furniture","mat":"metal_chrome","b":[8.27,0.207,2.36,8.285,0.657,2.81],"name":"Washer bezel","shape":"disc_x"},{"cat":"furniture","mat":"counter_dark","b":[8.285,0.239,2.392,8.3,0.625,2.778],"name":"Washer drum window","shape":"disc_x"},{"cat":"furniture","mat":"counter_dark","b":[8.27,0.757,2.66,8.28,0.827,2.82],"name":"Washer controls"},{"cat":"furniture","mat":"furn_white","b":[7.65,0.916,2.26,8.27,1.766,2.91],"name":"Dryer body"},{"cat":"furniture","mat":"metal_chrome","b":[8.27,1.081,2.36,8.285,1.531,2.81],"name":"Dryer bezel","shape":"disc_x"},{"cat":"furniture","mat":"counter_dark","b":[8.285,1.113,2.392,8.3,1.499,2.778],"name":"Dryer drum window","shape":"disc_x"},{"cat":"furniture","mat":"counter_dark","b":[8.27,1.631,2.66,8.28,1.701,2.82],"name":"Dryer controls"},{"cat":"furniture","mat":"frame_dark","b":[7.65,0.892,2.26,8.27,0.916,2.91],"name":"Stacking kit"},{"cat":"wall","mat":"wall_int","b":[7.65,0.0,2.15,8.29,2.95,2.25]},{"cat":"wall","mat":"wall_int","b":[8.29,2.2,2.15,9.14,2.95,2.25]},{"cat":"wall","mat":"wall_int","b":[9.14,0.0,2.15,9.2,2.95,2.25]},{"cat":"door","mat":"door_wood","b":[8.294,0.008,2.184,9.121,2.19,2.216],"name":"Guest wet room door","pivot_xz":[9.121,2.2],"yaw_deg":-55},{"cat":"furniture","mat":"ceramic","b":[7.7,0,1.76,8.12,0.32,2.11],"name":"Guest WC pedestal"},{"cat":"furniture","mat":"ceramic","b":[7.68,0.32,1.72,8.27,0.43,2.15],"name":"Guest WC seat"},{"cat":"furniture","mat":"glass","b":[7.65,0,1.106,8.45,2.16,1.12],"name":"Guest shower screen"},{"cat":"furniture","mat":"metal_chrome","b":[7.7,-0.008,0.22,8.11,-0.004,0.25],"name":"Guest drain"},{"cat":"door","mat":"furn_wood","b":[9.262,0.008,5.038,9.3,2.296,5.1],"name":"Double door S · hinge stile","pivot_xz":[9.3,5.1],"yaw_deg":-35},{"cat":"door","mat":"furn_wood","b":[9.262,0.008,4.4,9.3,2.296,4.462],"name":"Double door S · meeting stile","pivot_xz":[9.3,5.1],"yaw_deg":-35},{"cat":"door","mat":"furn_wood","b":[9.262,2.19,4.462,9.3,2.296,5.038],"name":"Double door S · top rail","pivot_xz":[9.3,5.1],"yaw_deg":-35},{"cat":"door","mat":"furn_wood","b":[9.262,0.008,4.462,9.3,0.19,5.038],"name":"Double door S · bottom rail","pivot_xz":[9.3,5.1],"yaw_deg":-35},{"cat":"door","mat":"glass","b":[9.276,0.19,4.462,9.286,2.19,5.038],"name":"Double door S · light","pivot_xz":[9.3,5.1],"yaw_deg":-35},{"cat":"door","mat":"brass","b":[9.238,0.85,4.426,9.262,1.3,4.45],"name":"Double door S · pull","pivot_xz":[9.3,5.1],"yaw_deg":-35},{"cat":"door","mat":"furn_wood","b":[9.262,0.008,3.7,9.3,2.296,3.762],"name":"Double door N · hinge stile","pivot_xz":[9.3,3.7],"yaw_deg":35},{"cat":"door","mat":"furn_wood","b":[9.262,0.008,4.338,9.3,2.296,4.4],"name":"Double door N · meeting stile","pivot_xz":[9.3,3.7],"yaw_deg":35},{"cat":"door","mat":"furn_wood","b":[9.262,2.19,3.762,9.3,2.296,4.338],"name":"Double door N · top rail","pivot_xz":[9.3,3.7],"yaw_deg":35},{"cat":"door","mat":"furn_wood","b":[9.262,0.008,3.762,9.3,0.19,4.338],"name":"Double door N · bottom rail","pivot_xz":[9.3,3.7],"yaw_deg":35},{"cat":"door","mat":"glass","b":[9.276,0.19,3.762,9.286,2.19,4.338],"name":"Double door N · light","pivot_xz":[9.3,3.7],"yaw_deg":35},{"cat":"door","mat":"brass","b":[9.238,0.85,4.35,9.262,1.3,4.374],"name":"Double door N · pull","pivot_xz":[9.3,3.7],"yaw_deg":35},{"cat":"wall","mat":"wall_int","b":[9.2,2.3,3.7,9.4,2.95,5.1],"name":"Entry head"},{"cat":"wall","mat":"wall_int","b":[10.6,2.4,3.75,10.7,2.95,4.52],"name":"Bath entry lintel"},{"cat":"door","mat":"brass","b":[10.546,2.38,2.92,10.596,2.425,4.54],"name":"Bath slider rail"},{"cat":"door","mat":"brass","b":[10.552,0.01,3.75,10.59,0.048,4.52],"name":"Bath slider bottom rail"},{"cat":"door","mat":"brass","b":[10.552,2.34,3.75,10.59,2.38,4.52],"name":"Bath slider top rail"},{"cat":"door","mat":"brass","b":[10.552,0.048,4.486,10.59,2.34,4.52],"name":"Bath slider south stile"},{"cat":"door","mat":"brass","b":[10.552,0.048,3.75,10.59,2.34,3.784],"name":"Bath slider north stile"},{"cat":"door","mat":"brass","b":[10.536,0.9,4.446,10.552,1.26,4.464],"name":"Bath slider pull"},{"cat":"glass","mat":"satin_glass","b":[10.566,0.048,3.784,10.576,2.34,4.486],"name":"Bath slider core glass"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.452,10.582,2.34,4.47],"name":"Bath fluted rib 1"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.41,10.582,2.34,4.428],"name":"Bath fluted rib 2"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.368,10.582,2.34,4.386],"name":"Bath fluted rib 3"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.326,10.582,2.34,4.344],"name":"Bath fluted rib 4"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.284,10.582,2.34,4.302],"name":"Bath fluted rib 5"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.242,10.582,2.34,4.26],"name":"Bath fluted rib 6"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.2,10.582,2.34,4.218],"name":"Bath fluted rib 7"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.158,10.582,2.34,4.176],"name":"Bath fluted rib 8"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.116,10.582,2.34,4.134],"name":"Bath fluted rib 9"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.074,10.582,2.34,4.092],"name":"Bath fluted rib 10"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,4.032,10.582,2.34,4.05],"name":"Bath fluted rib 11"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,3.99,10.582,2.34,4.008],"name":"Bath fluted rib 12"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,3.948,10.582,2.34,3.966],"name":"Bath fluted rib 13"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,3.906,10.582,2.34,3.924],"name":"Bath fluted rib 14"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,3.864,10.582,2.34,3.882],"name":"Bath fluted rib 15"},{"cat":"glass","mat":"satin_glass","b":[10.56,0.048,3.822,10.582,2.34,3.84],"name":"Bath fluted rib 16"},{"cat":"wall","mat":"wall_int","b":[10.6,0,2.45,10.7,2.95,3.75],"name":"WC west enclosure"},{"cat":"suite","mat":"brass","b":[10.98,1.06,5.1,12.32,1.96,5.128],"name":"Art frame"},{"cat":"suite","mat":"bay_stone","b":[10.992,1.072,5.128,12.308,1.948,5.132],"name":"Canvas"},{"cat":"suite","mat":"door_wood","b":[11.06,1.19,5.132,11.59,1.79,5.134],"name":"Ochre field"},{"cat":"suite","mat":"furn_accent","b":[11.59,1.26,5.132,12.24,1.5,5.134],"name":"Blue horizon"},{"cat":"suite","mat":"tv_panel","b":[11.26,1.52,5.132,12.13,1.545,5.134],"name":"Ink line"},{"cat":"wall","mat":"wall_int","b":[10.6,0,2.45,12.8,2.95,2.55],"name":"Bath north solid wall to closet"},{"cat":"wall","mat":"wall_int","b":[11.75,0,2.55,11.85,2.95,3.75],"name":"Shared solid WC-Shower partition"},{"cat":"wall","mat":"wall_int","b":[10.7,0,3.65,10.74,2.95,3.75],"name":"WC south west jamb"},{"cat":"wall","mat":"wall_int","b":[11.38,0,3.725,11.75,2.95,3.75],"name":"WC pocket south skin"},{"cat":"wall","mat":"wall_int","b":[11.38,0,3.65,11.75,2.95,3.67],"name":"WC pocket north skin"},{"cat":"wall","mat":"wall_int","b":[10.74,2.18,3.65,11.38,2.95,3.75],"name":"WC lintel"},{"cat":"wall","mat":"wall_int","b":[11.38,2.18,3.67,11.75,2.95,3.725],"name":"WC pocket head"},{"cat":"door","mat":"satin_glass","b":[10.845,0.01,3.71,11.181,2.165,3.72],"name":"WC slider outer"},{"cat":"door","mat":"frame_dark","b":[11.181,0.01,3.708,11.189,2.165,3.722],"name":"WC slider edge outer"},{"cat":"door","mat":"satin_glass","b":[11.12,0.01,3.684,11.456,2.165,3.694],"name":"WC slider inner"},{"cat":"door","mat":"frame_dark","b":[11.456,0.01,3.682,11.464,2.165,3.696],"name":"WC slider edge inner"},{"cat":"door","mat":"frame_dark","b":[10.87,0.9,3.702,10.9,1.13,3.71],"name":"Slider recessed pull"},{"cat":"suite","mat":"ceramic","b":[11.14,0,2.55,11.54,0.72,2.66],"name":"WC wall back"},{"cat":"suite","mat":"ceramic","b":[11.17,0,2.66,11.51,0.33,3.01],"name":"WC pedestal"},{"cat":"suite","mat":"ceramic","b":[11.125,0.33,2.66,11.555,0.43,3.14],"name":"WC seat"},{"cat":"wall","mat":"wall_int","b":[11.85,0,3.65,11.96,2.95,3.75],"name":"Shower south west jamb"},{"cat":"wall","mat":"wall_int","b":[12.69,0,3.65,12.8,2.95,3.75],"name":"Shower south east jamb"},{"cat":"wall","mat":"wall_int","b":[11.96,2.18,3.65,12.69,2.95,3.75],"name":"Shower lintel"},{"cat":"door","mat":"frame_dark","b":[12.666,0.008,3.65,12.686,2.17,3.674],"name":"Shower hinge stile","pivot_xz":[12.686,3.662],"yaw_deg":-24},{"cat":"door","mat":"frame_dark","b":[11.964,0.008,3.65,11.984,2.17,3.674],"name":"Shower free stile","pivot_xz":[12.686,3.662],"yaw_deg":-24},{"cat":"door","mat":"frame_dark","b":[11.984,2.15,3.65,12.666,2.17,3.674],"name":"Shower top rail","pivot_xz":[12.686,3.662],"yaw_deg":-24},{"cat":"door","mat":"frame_dark","b":[11.984,0.008,3.65,12.666,0.028,3.674],"name":"Shower bottom rail","pivot_xz":[12.686,3.662],"yaw_deg":-24},{"cat":"door","mat":"glass","b":[11.984,0.028,3.657,12.666,2.15,3.667],"name":"Shower pane","pivot_xz":[12.686,3.662],"yaw_deg":-24},{"cat":"door","mat":"brass","b":[12.015,0.91,3.663,12.04,1.14,3.694],"name":"Shower pull","pivot_xz":[12.686,3.662],"yaw_deg":-24},{"cat":"suite","mat":"metal_chrome","b":[12.7,0,2.76,12.76,0.006,3.42],"name":"Shower drain"},{"cat":"suite","mat":"brass","b":[12.76,0.85,3.06,12.79,2.12,3.09],"name":"Shower rail"},{"cat":"suite","mat":"brass","b":[12.56,2.12,3.06,12.79,2.15,3.09],"name":"Rain arm"},{"cat":"suite","mat":"metal_chrome","b":[12.46,2.09,2.98,12.65,2.12,3.17],"name":"Rain head"},{"cat":"wall","mat":"wall_int","b":[12.8,0,3.4,12.9,2.95,3.75],"name":"Bath east enclosure to facade"},{"cat":"suite","mat":"wall_int","b":[13.1,0,3.5,13.4,2.95,3.75],"name":"Service shaft"},{"cat":"wall","mat":"wall_int","b":[12.9,0,3.5,13.1,2.95,3.75],"name":"Service lining beside shaft"},{"cat":"wall","mat":"wall_int","b":[13.1,0,3.75,13.4,2.95,3.8],"name":"Service lining south of shaft"},{"cat":"wall","mat":"wall_int","b":[10.6,0,5.0,12.9,2.95,5.1],"name":"Vanity south solid mirror wall"},{"cat":"wall","mat":"wall_int","b":[10.6,0,4.52,10.7,2.95,5.0],"name":"Vanity west cheek wall"},{"cat":"suite","mat":"brass","b":[10.82,1.02,4.98,12.58,2.22,5.0],"name":"Mirror frame"},{"cat":"suite","mat":"mirror","b":[10.83,1.03,4.974,12.57,2.21,4.98],"name":"Mirror glass"},{"cat":"suite","mat":"vanity_walnut","b":[10.72,0,4.54,11.64,0.69,5.0],"name":"Walnut vanity base"},{"cat":"suite","mat":"vanity_walnut","b":[10.72,0.69,4.54,10.91,0.81,5.0],"name":"Walnut basin surround"},{"cat":"suite","mat":"vanity_walnut","b":[11.43,0.69,4.54,11.64,0.81,5.0],"name":"Walnut basin surround"},{"cat":"suite","mat":"vanity_walnut","b":[10.91,0.69,4.89,11.43,0.81,5.0],"name":"Walnut basin surround"},{"cat":"suite","mat":"vanity_walnut","b":[10.91,0.69,4.54,11.43,0.81,4.605],"name":"Walnut basin surround"},{"cat":"suite","mat":"vanity_walnut","b":[10.728,0.075,4.528,11.176,0.796,4.54],"name":"Walnut cabinet door"},{"cat":"suite","mat":"brass","b":[10.893,0.715,4.521,11.013,0.725,4.528],"name":"Cabinet pull"},{"cat":"suite","mat":"vanity_walnut","b":[11.18,0.075,4.528,11.632,0.796,4.54],"name":"Walnut cabinet door"},{"cat":"suite","mat":"brass","b":[11.345,0.715,4.521,11.465,0.725,4.528],"name":"Cabinet pull"},{"cat":"suite","mat":"vanity_walnut","b":[11.64,0.705,4.56,12.73,0.81,5.0],"name":"Floating dressing drawer"},{"cat":"suite","mat":"bay_stone","b":[10.7,0.81,4.52,10.91,0.85,5.0],"name":"Marble countertop"},{"cat":"suite","mat":"bay_stone","b":[11.43,0.81,4.52,12.75,0.85,5.0],"name":"Marble countertop"},{"cat":"suite","mat":"bay_stone","b":[10.91,0.81,4.89,11.43,0.85,5.0],"name":"Marble countertop"},{"cat":"suite","mat":"bay_stone","b":[10.91,0.81,4.52,11.43,0.85,4.605],"name":"Marble countertop"},{"cat":"suite","mat":"ceramic","b":[10.91,0.69,4.87,11.43,0.85,4.89],"name":"Ceramic basin lining"},{"cat":"suite","mat":"ceramic","b":[10.91,0.69,4.605,11.43,0.85,4.625],"name":"Ceramic basin lining"},{"cat":"suite","mat":"ceramic","b":[10.91,0.69,4.625,10.93,0.85,4.87],"name":"Ceramic basin lining"},{"cat":"suite","mat":"ceramic","b":[11.41,0.69,4.625,11.43,0.85,4.87],"name":"Ceramic basin lining"},{"cat":"suite","mat":"ceramic","b":[10.93,0.69,4.625,11.41,0.705,4.87],"name":"Basin floor"},{"cat":"suite","mat":"metal_chrome","b":[11.15,0.705,4.725,11.19,0.707,4.765],"name":"Basin drain"},{"cat":"suite","mat":"brass","b":[11.155,0.85,4.93,11.185,1.065,4.96],"name":"Vanity faucet"},{"cat":"suite","mat":"brass","b":[11.155,1.065,4.79,11.185,1.087,4.96],"name":"Vanity spout"},{"cat":"furniture","mat":"metal_chrome","b":[12.465,0.85,4.765,12.595,0.89,4.895]},{"cat":"furniture","mat":"metal_chrome","b":[12.514,0.89,4.814,12.546,1.07,4.846]},{"cat":"furniture","mat":"lamp_glow","b":[12.425,1.05,4.725,12.635,1.23,4.935]},{"cat":"furniture","mat":"furn_wood","b":[12.0437,0.0,4.6137,12.2762,0.03,4.8463]},{"cat":"furniture","mat":"furn_wood","b":[12.132,0.03,4.702,12.188,0.38,4.758]},{"cat":"furniture","mat":"metal_chrome","b":[12.0593,0.22,4.712,12.2607,0.24,4.748]},{"cat":"furniture","mat":"furn_fabric","b":[12.005,0.38,4.5983,12.315,0.45,4.8617]},{"cat":"furniture","mat":"furn_fabric","b":[12.0282,0.38,4.8617,12.2918,0.45,4.885]},{"cat":"furniture","mat":"furn_fabric","b":[12.0282,0.38,4.575,12.2918,0.45,4.5983]},{"cat":"suite","mat":"furn_wood","b":[12.2,0,1.8635,12.8,2.4,2.449],"name":"East fitted wardrobe"},{"cat":"suite","mat":"furn_wood","b":[12.2,0,1.276,12.8,2.4,1.8615],"name":"East fitted wardrobe"},{"cat":"suite","mat":"furn_wood","b":[12.2,0,0.6885,12.8,2.4,1.274],"name":"East fitted wardrobe"},{"cat":"suite","mat":"furn_wood","b":[12.2,0,0.101,12.8,2.4,0.6865],"name":"East fitted wardrobe"},{"cat":"suite","mat":"door_wood","b":[9.4,0,1.4677,10.0,2.4,2.149],"name":"West fitted wardrobe"},{"cat":"suite","mat":"door_wood","b":[9.4,0,0.7843,10.0,2.4,1.4657],"name":"West fitted wardrobe"},{"cat":"suite","mat":"door_wood","b":[9.4,0,0.101,10.0,2.4,0.7823],"name":"West fitted wardrobe"},{"cat":"suite","mat":"furn_wood","b":[10.001,0,0.1,10.549,0.578,0.65],"name":"Under-window drawer cabinet"},{"cat":"suite","mat":"furn_wood","b":[10.551,0,0.1,11.099,0.578,0.65],"name":"Under-window drawer cabinet"},{"cat":"suite","mat":"furn_wood","b":[11.101,0,0.1,11.649,0.578,0.65],"name":"Under-window drawer cabinet"},{"cat":"suite","mat":"furn_wood","b":[11.651,0,0.1,12.199,0.578,0.65],"name":"Under-window drawer cabinet"},{"cat":"suite","mat":"furn_wood","b":[10.94,0,1.08,11.26,0.32,1.56],"name":"Changing bench base"},{"cat":"suite","mat":"furn_fabric","b":[10.9,0.32,1.04,11.3,0.45,1.6],"name":"Changing bench seat"},{"cat":"suite","mat":"furn_wood","b":[10.35,0,9.235,11.95,0.15,9.865],"name":"Window sofa plinth"},{"cat":"suite","mat":"furn_fabric","b":[10.28,0.15,9.34,11.148,0.44,9.9],"name":"Window sofa seat"},{"cat":"suite","mat":"furn_fabric","b":[11.15,0.15,9.34,12.018,0.44,9.9],"name":"Window sofa seat"},{"cat":"suite","mat":"furn_fabric","b":[10.28,0.15,9.18,12.018,0.79,9.34],"name":"Window sofa back"},{"cat":"suite","mat":"furn_fabric","b":[10.19,0.15,9.18,10.28,0.59,9.9],"name":"Window sofa arm"},{"cat":"suite","mat":"furn_fabric","b":[12.018,0.15,9.18,12.108,0.59,9.9],"name":"Window sofa arm"},{"cat":"suite","mat":"furn_wood","b":[12.31,0,9.515,12.45,0.43,9.655],"name":"Side table pedestal"},{"cat":"suite","mat":"bay_stone","b":[12.205,0.43,9.41,12.555,0.47,9.76],"name":"Side table top"},{"cat":"furniture","mat":"rug","b":[10.25,0.0,5.98,12.72,0.012,8.2]},{"cat":"furniture","mat":"furn_fabric","b":[12.68,0.0,6.15,12.78,1.15,7.95]},{"cat":"furniture","mat":"furn_wood","b":[10.62,0.0,6.18,12.68,0.32,7.92]},{"cat":"furniture","mat":"furn_bed","b":[10.66,0.32,6.22,12.64,0.56,7.88]},{"cat":"furniture","mat":"furn_accent","b":[10.66,0.56,6.22,12.02,0.61,7.88]},{"cat":"furniture","mat":"furn_fabric","b":[12.24,0.56,7.12,12.59,0.69,7.75]},{"cat":"furniture","mat":"furn_fabric","b":[12.24,0.56,6.35,12.59,0.69,6.98]},{"cat":"furniture","mat":"furn_wood","b":[12.34,0.0,7.98,12.76,0.48,8.26]},{"cat":"furniture","mat":"metal_chrome","b":[12.485,0.48,8.055,12.615,0.52,8.185]},{"cat":"furniture","mat":"metal_chrome","b":[12.534,0.52,8.104,12.566,0.7,8.136]},{"cat":"furniture","mat":"lamp_glow","b":[12.445,0.68,8.015,12.655,0.86,8.225]},{"cat":"furniture","mat":"furn_wood","b":[12.34,0.0,5.84,12.76,0.48,6.12]},{"cat":"furniture","mat":"metal_chrome","b":[12.485,0.48,5.915,12.615,0.52,6.045]},{"cat":"furniture","mat":"metal_chrome","b":[12.534,0.52,5.964,12.566,0.7,5.996]},{"cat":"furniture","mat":"lamp_glow","b":[12.445,0.68,5.875,12.655,0.86,6.085]},{"cat":"furniture","mat":"furn_white","b":[3.1,0.0,-0.75,4.05,0.85,-0.35]},{"cat":"furniture","mat":"furn_white","b":[4.25,0.0,-0.75,5.05,0.85,-0.35]}],"rooms":[{"name":"客厅 · 朝东横厅","en":"Living Room","x":6.6,"z":7.35,"area":"约24㎡","dim":"居中朝东沙发 · 东侧胡桃木电视墙"},{"name":"开放式餐厨 · 岛台","en":"Open Kitchen & Island","x":5.3,"z":2.65,"area":"约18㎡","dim":"北西双排操作台 · 东西向岛台 · 双开门冰箱"},{"name":"入户玄关","en":"Entrance Foyer","x":1.55,"z":4.4,"area":"约4.2㎡","dim":"分体玄关柜 · 中间换鞋椅"},{"name":"西南客卧","en":"SW Guest Bedroom","x":1.55,"z":7.35,"area":"约12.8㎡","dim":"东侧隐形门 · 南飘窗"},{"name":"干湿分离客卫","en":"Guest Bathroom","x":8.4,"z":1.85,"area":"约6.0㎡","dim":"无门外置洗手台 · 洗烘叠放 · 湿区玻璃隔断"},{"name":"东翼大套间入口","en":"Suite Double Door","x":9.85,"z":4.35,"area":"1.3m大过道","dim":"27轴双开门 · 吊轨长虹玻璃移门"},{"name":"主卫 · 真窗干湿分离","en":"Master Bath","x":11.75,"z":4.1,"area":"约6.2㎡","dim":"南排单台盆悬空台 · 中间真窗C0716 · 北排马桶/淋浴"},{"name":"独立衣帽间","en":"Walk-in Closet","x":11.1,"z":1.3,"area":"约8.0㎡","dim":"纯净干区 · 三面通顶柜 · 换衣凳"},{"name":"南向主卧","en":"Master Bedroom","x":11.1,"z":7.65,"area":"约16.5㎡","dim":"拆飘窗休闲沙发 · 双床头柜 · 北墙挂画"},{"name":"设备平台","en":"AC Platform","x":4.05,"z":-0.78,"area":"约4.0㎡","dim":"2.55m × 1.55m"}],"bounds":{"cx":6.75,"cz":5.1,"wall_h":2.95}};
+
+// ============================================================================
+// MATRIX MATH
+// ============================================================================
+function mat4Mul(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++)
+    for (let r = 0; r < 4; r++)
+      o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+  return o;
+}
+function mat4Persp(fov, asp, near, far) {
+  const f = 1 / Math.tan(fov / 2), nf = 1 / (near - far);
+  const o = new Float32Array(16);
+  o[0] = f / asp; o[5] = f; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
+  return o;
+}
+function mat4LookAt(eye, tgt, up) {
+  let zx = eye[0]-tgt[0], zy = eye[1]-tgt[1], zz = eye[2]-tgt[2];
+  let l = Math.hypot(zx, zy, zz) || 1; zx/=l; zy/=l; zz/=l;
+  let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+  l = Math.hypot(xx, xy, xz);
+  if (l < 1e-5) { xx = 1; xy = 0; xz = 0; } else { xx/=l; xy/=l; xz/=l; }
+  const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+  const o = new Float32Array(16);
+  o[0]=xx; o[1]=yx; o[2]=zx; o[4]=xy; o[5]=yy; o[6]=zy; o[8]=xz; o[9]=yz; o[10]=zz;
+  o[12]=-(xx*eye[0]+xy*eye[1]+xz*eye[2]);
+  o[13]=-(yx*eye[0]+yy*eye[1]+yz*eye[2]);
+  o[14]=-(zx*eye[0]+zy*eye[1]+zz*eye[2]);
+  o[15]=1;
+  return o;
+}
+function projectPt(vp, x, y, z, w, h) {
+  const cx = vp[0]*x + vp[4]*y + vp[8]*z + vp[12];
+  const cy = vp[1]*x + vp[5]*y + vp[9]*z + vp[13];
+  const cz = vp[2]*x + vp[6]*y + vp[10]*z + vp[14];
+  const cw = vp[3]*x + vp[7]*y + vp[11]*z + vp[15];
+  if (cw <= 0.01) return null;
+  const nx = cx / cw, ny = cy / cw, nz = cz / cw;
+  if (nz < -1 || nz > 1) return null;
+  return { sx: (nx * 0.5 + 0.5) * w, sy: (-ny * 0.5 + 0.5) * h };
+}
+
+// ============================================================================
+// STATE & CAMERA PRESETS
+// ============================================================================
+const isNarrow = window.innerWidth < 600;
+const state = {
+  cutHeight: 1.70,
+  showFurn: true,
+  showOpen: true,
+  showLabels: true,
+  showGrid: true,
+  clayMode: false,
+  spin: false,
+  dark: false,
+  selectedRoom: null,
+  cam: { az: 0.52, el: 0.68, dist: isNarrow ? 22.0 : 18.0, tgt: [6.75, 0.5, 5.1] },
+  goal: null,
+};
+
+const PRESETS = {
+  se:      { az: 0.52,  el: 0.68, dist: isNarrow ? 22.0 : 18.0, tgt: [6.75, 0.5, 5.1] },
+  top:     { az: 0.0,   el: 1.55, dist: isNarrow ? 22.5 : 17.5, tgt: [6.75, 0.2, 5.1] },
+  living:  { az: -0.58, el: 0.44, dist: isNarrow ? 10.5 : 8.5,  tgt: [6.9,  0.8, 7.2] },
+  kitchen: { az: 0.25,  el: 0.56, dist: isNarrow ? 10.0 : 8.2,  tgt: [5.3,  0.7, 2.5] },
+  bath:    { az: -0.75, el: 0.62, dist: isNarrow ? 8.2  : 6.6,  tgt: [11.2, 0.7, 4.1] },
+  closet:  { az: 0.30,  el: 0.65, dist: isNarrow ? 8.5  : 6.8,  tgt: [11.1, 0.6, 1.4] },
+  master:  { az: -0.40, el: 0.52, dist: isNarrow ? 9.5  : 7.8,  tgt: [11.1, 0.7, 7.7] },
+  foyer:   { az: 0.45,  el: 0.64, dist: isNarrow ? 9.5  : 7.8,  tgt: [1.8,  0.6, 5.8] },
+};
+
+// ============================================================================
+// WEBGL RENDERER (Supports rotated boxes, cylindrical discs, translucent glass)
+// ============================================================================
+const canvas = document.getElementById("gl-canvas");
+const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
+
+const VS_MESH = `
+  attribute vec3 aPos; attribute vec3 aNorm; attribute vec4 aCol;
+  uniform mat4 uVP;
+  varying vec3 vNorm; varying vec4 vCol; varying vec3 vWorld;
+  void main() {
+    vWorld = aPos; vNorm = aNorm; vCol = aCol;
+    gl_Position = uVP * vec4(aPos, 1.0);
+  }
+`;
+const FS_MESH = `
+  precision mediump float;
+  varying vec3 vNorm; varying vec4 vCol; varying vec3 vWorld;
+  uniform vec3 uEye; uniform float uIsGlass;
+  void main() {
+    vec3 N = normalize(vNorm);
+    vec3 V = normalize(uEye - vWorld);
+    vec3 L1 = normalize(vec3(0.55, 0.88, 0.48));
+    vec3 L2 = normalize(vec3(-0.65, 0.55, -0.45));
+    float d1 = max(dot(N, L1), 0.0);
+    float d2 = max(dot(N, L2), 0.0);
+    float hemi = N.y * 0.5 + 0.5;
+    float ao = mix(0.84, 1.0, smoothstep(-0.02, 0.34, vWorld.y));
+    vec3 ambient = mix(vec3(0.38, 0.39, 0.42), vec3(0.57, 0.59, 0.63), hemi);
+    vec3 diffuse = vec3(0.60, 0.57, 0.52) * d1 + vec3(0.20, 0.24, 0.30) * d2;
+    vec3 H = normalize(L1 + V);
+    float spec = pow(max(dot(N, H), 0.0), uIsGlass > 0.5 ? 54.0 : 24.0) * (uIsGlass > 0.5 ? 0.5 : 0.07);
+    vec3 col = vCol.rgb * (ambient + diffuse) * ao + vec3(spec);
+    float a = vCol.a;
+    if (uIsGlass > 0.5) {
+      float fr = pow(1.0 - abs(dot(N, V)), 2.0);
+      a = clamp(a + fr * 0.28, 0.24, 0.78);
+      col = mix(col, vec3(0.86, 0.94, 0.99), fr * 0.4);
+    }
+    gl_FragColor = vec4(col, a);
+  }
+`;
+const VS_LINE = `
+  attribute vec3 aPos; attribute vec4 aCol; uniform mat4 uVP; varying vec4 vCol;
+  void main() { vCol = aCol; gl_Position = uVP * vec4(aPos, 1.0); }
+`;
+const FS_LINE = `precision mediump float; varying vec4 vCol; void main() { gl_FragColor = vCol; }`;
+
+function makeProg(vs, fs) {
+  const s1 = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(s1, vs); gl.compileShader(s1);
+  const s2 = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(s2, fs); gl.compileShader(s2);
+  const p = gl.createProgram(); gl.attachShader(p, s1); gl.attachShader(p, s2); gl.linkProgram(p);
+  return p;
+}
+const meshProg = makeProg(VS_MESH, FS_MESH);
+const lineProg = makeProg(VS_LINE, FS_LINE);
+const mLoc = {
+  aPos: gl.getAttribLocation(meshProg, "aPos"),
+  aNorm: gl.getAttribLocation(meshProg, "aNorm"),
+  aCol: gl.getAttribLocation(meshProg, "aCol"),
+  uVP: gl.getUniformLocation(meshProg, "uVP"),
+  uEye: gl.getUniformLocation(meshProg, "uEye"),
+  uIsGlass: gl.getUniformLocation(meshProg, "uIsGlass"),
+};
+const lLoc = {
+  aPos: gl.getAttribLocation(lineProg, "aPos"),
+  aCol: gl.getAttribLocation(lineProg, "aCol"),
+  uVP: gl.getUniformLocation(lineProg, "uVP"),
+};
+
+let opqBuf = null, opqCnt = 0, glsBuf = null, glsCnt = 0, edgBuf = null, edgCnt = 0, grdBuf = null, grdCnt = 0;
+
+function xformPt(v, item) {
+  if (item.yaw_deg === undefined) return v;
+  const rad = item.yaw_deg * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  const [px, pz] = item.pivot_xz;
+  return [px + c*(v[0]-px) + s*(v[2]-pz), v[1], pz - s*(v[0]-px) + c*(v[2]-pz)];
+}
+function xformNorm(n, item) {
+  if (item.yaw_deg === undefined) return n;
+  const rad = item.yaw_deg * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  return [c*n[0] + s*n[2], n[1], -s*n[0] + c*n[2]];
+}
+
+function pushDiscX(arr, b, rgba) {
+  const [x0, y0, z0, x1, y1, z1] = b;
+  const cy = (y0+y1)/2, cz = (z0+z1)/2, ry = y1-cy, rz = z1-cz, seg = 20;
+  for (let i = 0; i < seg; i++) {
+    const a0 = i*Math.PI*2/seg, a1 = (i+1)*Math.PI*2/seg;
+    const uy = Math.cos(a0), uz = Math.sin(a0), vy = Math.cos(a1), vz = Math.sin(a1);
+    const py0 = cy + ry*uy, pz0 = cz + rz*uz, py1 = cy + ry*vy, pz1 = cz + rz*vz;
+    // +X cap
+    for (const v of [[x1,cy,cz],[x1,py0,pz0],[x1,py1,pz1]]) arr.push(v[0],v[1],v[2], 1,0,0, ...rgba);
+    // -X cap
+    for (const v of [[x0,cy,cz],[x0,py1,pz1],[x0,py0,pz0]]) arr.push(v[0],v[1],v[2], -1,0,0, ...rgba);
+    // side quad
+    const pA=[x0,py0,pz0], pB=[x0,py1,pz1], pC=[x1,py1,pz1], pD=[x1,py0,pz0];
+    const nA=[0,uy,uz], nB=[0,vy,vz];
+    arr.push(...pA,...nA,...rgba, ...pB,...nB,...rgba, ...pC,...nB,...rgba);
+    arr.push(...pA,...nA,...rgba, ...pC,...nB,...rgba, ...pD,...nA,...rgba);
+  }
+}
+
+function pushBox(arr, b, rgba, topOverride, item) {
+  if (item.shape === "disc_x") { pushDiscX(arr, b, rgba); return; }
+  const [x0, y0, z0, x1, y1, z1] = b;
+  const faces = [
+    [[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1], [1,0,0], rgba],
+    [[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0], [-1,0,0], rgba],
+    [[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0], [0,1,0], topOverride || rgba],
+    [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1], [0,-1,0], rgba],
+    [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1], [0,0,1], rgba],
+    [[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0], [0,0,-1], rgba],
+  ];
+  for (const f of faces) {
+    const n = xformNorm(f[4], item);
+    const c = f[5];
+    const pts = [f[0], f[1], f[2], f[0], f[2], f[3]].map(v => xformPt(v, item));
+    for (const v of pts) arr.push(v[0], v[1], v[2], n[0], n[1], n[2], c[0], c[1], c[2], c[3]);
+  }
+}
+
+function pushOutline(arr, b, rgba, item) {
+  const [x0, y0, z0, x1, y1, z1] = b;
+  const segs = [
+    [[x0,y1,z0],[x1,y1,z0]], [[x1,y1,z0],[x1,y1,z1]], [[x1,y1,z1],[x0,y1,z1]], [[x0,y1,z1],[x0,y1,z0]],
+    [[x0,y0,z0],[x0,y1,z0]], [[x1,y0,z0],[x1,y1,z0]], [[x1,y0,z1],[x1,y1,z1]], [[x0,y0,z1],[x0,y1,z1]],
+  ];
+  for (const [p0, p1] of segs) {
+    const a = xformPt(p0, item), c = xformPt(p1, item);
+    arr.push(a[0],a[1],a[2], ...rgba, c[0],c[1],c[2], ...rgba);
+  }
+}
+
+function themeCols() {
+  return state.dark
+    ? { bg: [0.09,0.10,0.13,1], grid: [0.24,0.27,0.34,0.40], edge: [0.04,0.05,0.07,0.40] }
+    : { bg: [0.93,0.95,0.97,1], grid: [0.76,0.79,0.85,0.55], edge: [0.20,0.23,0.28,0.26] };
+}
+
+function rebuild() {
+  const opq = [], gls = [], edg = [];
+  const tc = themeCols();
+  const cut = state.cutHeight;
+  const capCol = state.clayMode ? [0.22,0.25,0.30,1] : SCENE.materials.wall_top.slice(0,4);
+
+  for (const item of SCENE.boxes) {
+    const cat = item.cat, mat = item.mat;
+    const isGlassMat = (mat === "glass" || mat === "satin_glass" || cat === "glass");
+    if ((cat === "furniture" || cat === "suite") && !isGlassMat && !state.showFurn) continue;
+    if ((cat === "window" || cat === "door" || isGlassMat) && !state.showOpen) continue;
+
+    let [x0, y0, z0, x1, y1, z1] = item.b;
+    if (cat !== "slab" && cat !== "floor") {
+      if (y0 >= cut - 0.005) continue;
+      if (y1 > cut) y1 = cut;
+    }
+
+    let col = (SCENE.materials[mat] || [0.8,0.8,0.8,1]).slice(0, 4);
+    if (state.clayMode) {
+      if (isGlassMat) col = [0.68,0.78,0.86,0.30];
+      else if (cat === "slab") col = [0.30,0.33,0.38,1];
+      else if (cat === "floor") col = [0.86,0.86,0.85,1];
+      else if (cat === "wall") col = [0.95,0.95,0.94,1];
+      else col = [0.80,0.81,0.83,1];
+    }
+
+    const cb = [x0, y0, z0, x1, y1, z1];
+    if (isGlassMat) {
+      pushBox(gls, cb, col, null, item);
+    } else {
+      const topOv = (cat === "wall" && y1 >= cut - 0.01) ? capCol : null;
+      pushBox(opq, cb, col, topOv, item);
+      if (cat === "wall" || cat === "bay") pushOutline(edg, cb, tc.edge, item);
+    }
+  }
+
+  function up(old, data) {
+    if (old) gl.deleteBuffer(old);
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    return b;
+  }
+  opqBuf = up(opqBuf, opq); opqCnt = opq.length / 10;
+  glsBuf = up(glsBuf, gls); glsCnt = gls.length / 10;
+  edgBuf = up(edgBuf, edg); edgCnt = edg.length / 7;
+
+  const grd = [], gy = -0.155;
+  for (let x = -2; x <= 16; x++) grd.push(x, gy, -3, ...tc.grid, x, gy, 13, ...tc.grid);
+  for (let z = -3; z <= 13; z++) grd.push(-2, gy, z, ...tc.grid, 16, gy, z, ...tc.grid);
+  grdBuf = up(grdBuf, grd); grdCnt = grd.length / 7;
+}
+
+// ============================================================================
+// ROOM PINS
+// ============================================================================
+const labelsLayer = document.getElementById("labels-layer");
+const pinEls = [];
+function initPins() {
+  labelsLayer.innerHTML = ""; pinEls.length = 0;
+  SCENE.rooms.forEach((r, idx) => {
+    const el = document.createElement("button");
+    el.className = "room-pin";
+    el.textContent = r.name;
+    el.addEventListener("click", (e) => { e.stopPropagation(); focusRoom(idx); });
+    labelsLayer.appendChild(el);
+    pinEls.push({ el, r });
+  });
+}
+function focusRoom(idx) {
+  const r = SCENE.rooms[idx];
+  state.selectedRoom = idx;
+  state.spin = false; document.getElementById("tog-spin").checked = false;
+  state.goal = { az: state.cam.az, el: 0.72, dist: isNarrow ? 9.5 : 7.5, tgt: [r.x, 0.5, r.z] };
+  document.getElementById("rc-name").textContent = r.name;
+  document.getElementById("rc-area").textContent = r.area || "";
+  document.getElementById("rc-desc").textContent = r.dim || r.en || "";
+  document.getElementById("room-card").classList.add("show");
+  pinEls.forEach((p, i) => p.el.classList.toggle("selected", i === idx));
+}
+document.getElementById("rc-close").addEventListener("click", () => {
+  document.getElementById("room-card").classList.remove("show");
+  state.selectedRoom = null;
+  pinEls.forEach(p => p.el.classList.remove("selected"));
+});
+
+// ============================================================================
+// RENDER LOOP
+// ============================================================================
+function draw() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  if (cw > 0 && ch > 0) {
+    if (canvas.width !== Math.floor(cw*dpr) || canvas.height !== Math.floor(ch*dpr)) {
+      canvas.width = Math.floor(cw*dpr); canvas.height = Math.floor(ch*dpr);
+    }
+    if (state.goal) {
+      const k = 0.14, c = state.cam, g = state.goal;
+      c.az += (g.az - c.az) * k; c.el += (g.el - c.el) * k; c.dist += (g.dist - c.dist) * k;
+      c.tgt[0] += (g.tgt[0] - c.tgt[0]) * k; c.tgt[1] += (g.tgt[1] - c.tgt[1]) * k; c.tgt[2] += (g.tgt[2] - c.tgt[2]) * k;
+      if (Math.hypot(g.az-c.az, g.el-c.el, g.dist-c.dist) < 0.005 && Math.hypot(g.tgt[0]-c.tgt[0], g.tgt[2]-c.tgt[2]) < 0.01) state.goal = null;
+    }
+    if (state.spin) state.cam.az += 0.004;
+
+    const { az, el, dist, tgt } = state.cam;
+    const ce = Math.cos(el);
+    const eye = [tgt[0] + dist*ce*Math.sin(az), tgt[1] + dist*Math.sin(el), tgt[2] + dist*ce*Math.cos(az)];
+    const vp = mat4Mul(mat4Persp(44*Math.PI/180, canvas.width/canvas.height, 0.1, 150), mat4LookAt(eye, tgt, [0,1,0]));
+
+    const tc = themeCols();
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(tc.bg[0], tc.bg[1], tc.bg[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+
+    if (state.showGrid && grdCnt > 0) {
+      gl.useProgram(lineProg); gl.uniformMatrix4fv(lLoc.uVP, false, vp);
+      gl.bindBuffer(gl.ARRAY_BUFFER, grdBuf);
+      gl.enableVertexAttribArray(lLoc.aPos); gl.enableVertexAttribArray(lLoc.aCol);
+      gl.vertexAttribPointer(lLoc.aPos, 3, gl.FLOAT, false, 28, 0);
+      gl.vertexAttribPointer(lLoc.aCol, 4, gl.FLOAT, false, 28, 12);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.LINES, 0, grdCnt); gl.disable(gl.BLEND);
+    }
+
+    gl.useProgram(meshProg); gl.uniformMatrix4fv(mLoc.uVP, false, vp);
+    gl.uniform3fv(mLoc.uEye, eye); gl.uniform1f(mLoc.uIsGlass, 0);
+    gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+    gl.bindBuffer(gl.ARRAY_BUFFER, opqBuf);
+    gl.enableVertexAttribArray(mLoc.aPos); gl.enableVertexAttribArray(mLoc.aNorm); gl.enableVertexAttribArray(mLoc.aCol);
+    gl.vertexAttribPointer(mLoc.aPos, 3, gl.FLOAT, false, 40, 0);
+    gl.vertexAttribPointer(mLoc.aNorm, 3, gl.FLOAT, false, 40, 12);
+    gl.vertexAttribPointer(mLoc.aCol, 4, gl.FLOAT, false, 40, 24);
+    gl.drawArrays(gl.TRIANGLES, 0, opqCnt);
+
+    if (edgCnt > 0) {
+      gl.useProgram(lineProg); gl.uniformMatrix4fv(lLoc.uVP, false, vp);
+      gl.bindBuffer(gl.ARRAY_BUFFER, edgBuf);
+      gl.enableVertexAttribArray(lLoc.aPos); gl.enableVertexAttribArray(lLoc.aCol);
+      gl.vertexAttribPointer(lLoc.aPos, 3, gl.FLOAT, false, 28, 0);
+      gl.vertexAttribPointer(lLoc.aCol, 4, gl.FLOAT, false, 28, 12);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.LINES, 0, edgCnt); gl.disable(gl.BLEND);
+    }
+
+    if (glsCnt > 0) {
+      gl.useProgram(meshProg); gl.uniformMatrix4fv(mLoc.uVP, false, vp);
+      gl.uniform3fv(mLoc.uEye, eye); gl.uniform1f(mLoc.uIsGlass, 1);
+      gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glsBuf);
+      gl.enableVertexAttribArray(mLoc.aPos); gl.enableVertexAttribArray(mLoc.aNorm); gl.enableVertexAttribArray(mLoc.aCol);
+      gl.vertexAttribPointer(mLoc.aPos, 3, gl.FLOAT, false, 40, 0);
+      gl.vertexAttribPointer(mLoc.aNorm, 3, gl.FLOAT, false, 40, 12);
+      gl.vertexAttribPointer(mLoc.aCol, 4, gl.FLOAT, false, 40, 24);
+      gl.drawArrays(gl.TRIANGLES, 0, glsCnt);
+      gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE);
+    }
+
+    const ly = Math.min(state.cutHeight + 0.2, 1.5);
+    for (const p of pinEls) {
+      if (!state.showLabels) { p.el.style.display = "none"; continue; }
+      const pt = projectPt(vp, p.r.x, ly, p.r.z, cw, ch);
+      if (pt && pt.sx > 24 && pt.sx < cw - 24 && pt.sy > 56 && pt.sy < ch - 68) {
+        p.el.style.display = "block"; p.el.style.left = pt.sx + "px"; p.el.style.top = pt.sy + "px";
+      } else { p.el.style.display = "none"; }
+    }
+  }
+  requestAnimationFrame(draw);
+}
+
+// ============================================================================
+// MULTI-TOUCH (MOBILE WECHAT) & MOUSE CONTROLS
+// ============================================================================
+const activePtrs = new Map();
+let prevPinchDist = null, prevMid = null, mouseMode = null, lastMouse = null;
+function hideHint() { const h = document.getElementById("hint"); if (h) h.style.opacity = "0"; }
+
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+canvas.addEventListener("pointerdown", e => {
+  hideHint();
+  canvas.setPointerCapture(e.pointerId);
+  state.goal = null;
+  activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (activePtrs.size === 1) {
+    mouseMode = (e.button === 2 || e.shiftKey) ? "pan" : "orbit";
+    lastMouse = { x: e.clientX, y: e.clientY };
+    prevPinchDist = null; prevMid = null;
+  } else if (activePtrs.size === 2) {
+    const [a, b] = Array.from(activePtrs.values());
+    prevPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+    prevMid = { x: (a.x + b.x)/2, y: (a.y + b.y)/2 };
+  }
+});
+canvas.addEventListener("pointermove", e => {
+  if (!activePtrs.has(e.pointerId)) return;
+  activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (activePtrs.size === 1 && lastMouse) {
+    const dx = e.clientX - lastMouse.x, dy = e.clientY - lastMouse.y;
+    lastMouse = { x: e.clientX, y: e.clientY };
+    if (mouseMode === "orbit") {
+      state.cam.az -= dx * 0.008;
+      state.cam.el = Math.max(0.08, Math.min(1.56, state.cam.el + dy * 0.008));
+    } else {
+      panBy(dx, dy);
+    }
+  } else if (activePtrs.size === 2) {
+    const [a, b] = Array.from(activePtrs.values());
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    const mid = { x: (a.x + b.x)/2, y: (a.y + b.y)/2 };
+    if (prevPinchDist && d > 10) {
+      state.cam.dist = Math.max(3.5, Math.min(36.0, state.cam.dist * (prevPinchDist / d)));
+    }
+    if (prevMid) panBy(mid.x - prevMid.x, mid.y - prevMid.y);
+    prevPinchDist = d; prevMid = mid;
+  }
+});
+function endPtr(e) {
+  activePtrs.delete(e.pointerId);
+  if (activePtrs.size === 1) {
+    const rem = Array.from(activePtrs.values())[0];
+    lastMouse = { x: rem.x, y: rem.y }; mouseMode = "orbit";
+  } else { lastMouse = null; }
+  prevPinchDist = null; prevMid = null;
+}
+canvas.addEventListener("pointerup", endPtr);
+canvas.addEventListener("pointercancel", endPtr);
+canvas.addEventListener("wheel", e => {
+  e.preventDefault(); hideHint(); state.goal = null;
+  state.cam.dist = Math.max(3.5, Math.min(36.0, state.cam.dist * Math.exp(e.deltaY * 0.0012)));
+}, { passive: false });
+
+function panBy(dx, dy) {
+  const s = state.cam.dist * 0.0015;
+  const sa = Math.sin(state.cam.az), ca = Math.cos(state.cam.az);
+  state.cam.tgt[0] -= (dx * ca + dy * sa) * s;
+  state.cam.tgt[2] -= (-dx * sa + dy * ca) * s;
+}
+
+// ============================================================================
+// UI WIRING
+// ============================================================================
+const drawer = document.getElementById("drawer");
+const btnDrawer = document.getElementById("btn-drawer");
+btnDrawer.addEventListener("click", () => {
+  drawer.classList.toggle("open");
+  btnDrawer.classList.toggle("active", drawer.classList.contains("open"));
+});
+
+const tab3d = document.getElementById("tab-3d");
+const tabPh = document.getElementById("tab-photos");
+const viewPh = document.getElementById("view-photos");
+tab3d.addEventListener("click", () => {
+  tab3d.classList.add("active"); tabPh.classList.remove("active");
+  viewPh.classList.remove("active"); btnDrawer.style.display = "";
+});
+tabPh.addEventListener("click", () => {
+  tabPh.classList.add("active"); tab3d.classList.remove("active");
+  viewPh.classList.add("active"); drawer.classList.remove("open");
+  btnDrawer.classList.remove("active"); btnDrawer.style.display = "none";
+});
+
+const cutSlider = document.getElementById("cut-slider");
+const cutVal = document.getElementById("cut-val");
+function setCut(v) {
+  state.cutHeight = Math.max(0.35, Math.min(2.95, parseFloat(v)));
+  cutSlider.value = state.cutHeight.toFixed(2);
+  cutVal.textContent = state.cutHeight.toFixed(2) + " m";
+  document.querySelectorAll(".cut-btn").forEach(b => b.classList.toggle("active", Math.abs(parseFloat(b.dataset.cut) - state.cutHeight) < 0.05));
+  rebuild();
+}
+cutSlider.addEventListener("input", e => setCut(e.target.value));
+document.querySelectorAll(".cut-btn").forEach(b => b.addEventListener("click", () => setCut(b.dataset.cut)));
+
+document.getElementById("tog-furn").addEventListener("change", e => { state.showFurn = e.target.checked; rebuild(); });
+document.getElementById("tog-open").addEventListener("change", e => { state.showOpen = e.target.checked; rebuild(); });
+document.getElementById("tog-labels").addEventListener("change", e => { state.showLabels = e.target.checked; });
+document.getElementById("tog-grid").addEventListener("change", e => { state.showGrid = e.target.checked; });
+document.getElementById("tog-clay").addEventListener("change", e => { state.clayMode = e.target.checked; rebuild(); });
+document.getElementById("tog-spin").addEventListener("change", e => { state.spin = e.target.checked; });
+document.getElementById("tog-dark").addEventListener("change", e => {
+  state.dark = e.target.checked;
+  document.documentElement.classList.toggle("dark", state.dark);
+  rebuild();
+});
+
+document.querySelectorAll(".preset-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const p = PRESETS[btn.dataset.preset]; if (!p) return;
+    state.spin = false; document.getElementById("tog-spin").checked = false;
+    state.goal = { az: p.az, el: p.el, dist: p.dist, tgt: [...p.tgt] };
+    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b === btn));
+  });
+});
+
+// Lightbox for HD Renders
+const lb = document.getElementById("lightbox");
+document.querySelectorAll(".photo-card").forEach(card => {
+  card.addEventListener("click", () => {
+    document.getElementById("lb-img").src = card.dataset.src;
+    document.getElementById("lb-cap").textContent = card.dataset.cap;
+    lb.classList.add("open");
+  });
+});
+document.getElementById("lb-close").addEventListener("click", () => lb.classList.remove("open"));
+lb.addEventListener("click", e => { if (e.target === lb) lb.classList.remove("open"); });
+
+initPins();
+rebuild();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
